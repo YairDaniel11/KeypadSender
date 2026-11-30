@@ -23,6 +23,20 @@ public class AdConfirmActivity extends Activity {
         /** משנה רק אם עדיין ממתין (תשובה ראשונה קובעת). */
         static synchronized void answer(int v) { if (value == PENDING) value = v; }
         static void reset() { value = IDLE; }
+
+        /** בקשות "שלח את הספרה 1" שהמסך מבקש מהשירות (המסך נשאר פתוח). */
+        private static final java.util.concurrent.atomic.AtomicInteger keyRequests =
+                new java.util.concurrent.atomic.AtomicInteger();
+        static void requestKey() { keyRequests.incrementAndGet(); }
+        /** true = יש בקשה אחת שנצרכה עכשיו. */
+        static boolean takeKeyRequest() {
+            while (true) {
+                int n = keyRequests.get();
+                if (n <= 0) return false;
+                if (keyRequests.compareAndSet(n, n - 1)) return true;
+            }
+        }
+        static void clearKeyRequests() { keyRequests.set(0); }
     }
 
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -50,11 +64,22 @@ public class AdConfirmActivity extends Activity {
         ok.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { State.answer(State.OK); finish(); }
         });
+        // שולח רק את הספרה 1 (לקיצור פרסומת): המסך לא נסגר והמצב נשאר "ממתין"
+        findViewById(R.id.btn_ad_one).setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { State.requestKey(); }
+        });
         cancel.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { State.answer(State.CANCEL); finish(); }
         });
         ok.requestFocus();
         handler.postDelayed(watch, 500);
+    }
+
+    /** singleTask: השירות מחזיר את המסך הקיים לחזית אחרי שליחת הספרה 1 (בלי ליצור מופע חדש). */
+    @Override
+    protected void onNewIntent(android.content.Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
     }
 
     @Override

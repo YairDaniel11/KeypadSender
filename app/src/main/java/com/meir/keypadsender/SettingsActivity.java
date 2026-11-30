@@ -11,7 +11,7 @@ import android.widget.Toast;
 public class SettingsActivity extends Activity {
 
     private EditText number, gap, same, cmd, batch, map;
-    private CheckBox root, ads;
+    private CheckBox root, ads, dtmf;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -36,6 +36,8 @@ public class SettingsActivity extends Activity {
         root.setChecked(Prefs.useRoot(this));
         ads = (CheckBox) findViewById(R.id.cb_ads);
         ads.setChecked(Prefs.isAdsLine(this));
+        dtmf = (CheckBox) findViewById(R.id.cb_dtmf);
+        dtmf.setChecked(Prefs.useDtmfDial(this));
 
         // פוקוס התחלתי: שדה המספר (הדבר הראשון שצריך למלא)
         number.requestFocus();
@@ -78,6 +80,7 @@ public class SettingsActivity extends Activity {
                 cmd.getText().toString().trim());
         Prefs.setSameKeyGapMs(this, num(same, 0));
         Prefs.setAdsLine(this, ads.isChecked());
+        Prefs.setDtmfDial(this, dtmf.isChecked());
         Prefs.setLetterMap(this, map.getText().toString().trim());
         Prefs.setBatch(this, num(batch, Prefs.DEFAULT_BATCH));
         Toast.makeText(this, R.string.toast_saved, Toast.LENGTH_SHORT).show();

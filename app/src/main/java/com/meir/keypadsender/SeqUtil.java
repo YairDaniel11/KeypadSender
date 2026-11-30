@@ -36,6 +36,24 @@ public final class SeqUtil {
         return commas(p1) + ext + commas(p2) + sub + commas(p3);
     }
 
+    /** הרצף עד המקש הראשון (כולל): מה שנשלח בחיוג עצמו בקו עם פרסומות. ריק = אין מקש. */
+    public static String adsHead(String seq) {
+        String s = sanitize(seq);
+        for (int i = 0; i < s.length(); i++) if (s.charAt(i) != ',') return s.substring(0, i + 1);
+        return "";
+    }
+
+    /** מוסיף פסיק (המתנה) בין שני מקשים זהים עוקבים, לחיוג צלילי שבו אין שליטה במרווחים. */
+    public static String separateSameKeys(String s) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (i > 0 && c != ',' && c == s.charAt(i - 1)) sb.append(',');
+            sb.append(c);
+        }
+        return sb.toString();
+    }
+
     /** תוצאת פירוק: חלקים לשליחה והשהיה (מ"ש) לפני כל חלק. */
     public static final class Script {
         public final String[] parts;

@@ -27,6 +27,18 @@ public class SeqUtilAdsTest {
         assertNull(SeqUtil.toAdsScript("", "22#"));
     }
 
+    @Test public void adsHeadIsSeqUpToFirstKey() {
+        assertEquals(",,,3", SeqUtil.adsHead(",,,3,,2,,"));
+        assertEquals("3", SeqUtil.adsHead("32"));
+        assertEquals("", SeqUtil.adsHead(",,"));
+    }
+
+    @Test public void separatesIdenticalNeighbours() {
+        assertEquals("2,2,21#", SeqUtil.separateSameKeys("2221#"));
+        assertEquals("2,,2", SeqUtil.separateSameKeys("2,,2"));
+        assertEquals("12", SeqUtil.separateSameKeys("12"));
+    }
+
     @Test public void nothingAfterFirstKey() {
         assertNull(SeqUtil.toAdsScript("3", ""));
     }

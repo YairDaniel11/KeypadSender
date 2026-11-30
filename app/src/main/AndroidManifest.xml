@@ -54,6 +54,7 @@
             android:name=".AdConfirmActivity"
             android:exported="false"
             android:excludeFromRecents="true"
+            android:launchMode="singleTask"
             android:taskAffinity="" />
 
         <service

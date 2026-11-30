@@ -35,8 +35,20 @@
         android:textColor="?attr/colorOnAccent"
         android:textSize="20sp"
         android:textStyle="bold"
-        android:nextFocusDown="@+id/btn_ad_cancel"
+        android:nextFocusDown="@+id/btn_ad_one"
         android:nextFocusUp="@+id/btn_ad_cancel" />
+
+    <Button
+        android:id="@+id/btn_ad_one"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:layout_marginTop="8dp"
+        android:background="?attr/bgBtnTonal"
+        android:text="@string/ad_confirm_one"
+        android:textColor="?attr/colorTextPrimary"
+        android:textSize="17sp"
+        android:nextFocusDown="@+id/btn_ad_cancel"
+        android:nextFocusUp="@id/btn_ad_ok" />
 
     <Button
         android:id="@+id/btn_ad_cancel"
@@ -48,5 +60,5 @@
         android:textColor="?attr/colorTextPrimary"
         android:textSize="16sp"
         android:nextFocusDown="@id/btn_ad_ok"
-        android:nextFocusUp="@id/btn_ad_ok" />
+        android:nextFocusUp="@id/btn_ad_one" />
 </LinearLayout>

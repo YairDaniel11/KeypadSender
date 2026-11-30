@@ -29,6 +29,8 @@ public class InCallSendService extends Service {
     private static final String EXTRA_DELAYS = "delays";
     private static final String EXTRA_WAIT = "wait";
     private static final String EXTRA_CONFIRM = "confirm";
+    private static final String EXTRA_SKIP = "skip"; // חלקים ראשונים שכבר נשלחו בחיוג הצלילי
+    private static final int HEAD_EXTRA_MS = 2000;   // מרווח אחרי שהמערכת סיימה לשלוח את הראש
     private static final int CONFIRM_WAIT_MS = 600000; // המתנה מקסימלית לאישור (10 דקות)
     private static final int WAIT_CALL_MS = 40000;   // המתנה מקסימלית להתחלת השיחה
     private static final int WAIT_ANSWER_MS = 45000; // המתנה מקסימלית למענה
@@ -65,6 +67,20 @@ public class InCallSendService extends Service {
         ctx.startService(i);
     }
 
+    /**
+     * קו עם פרסומות + חיוג צלילי: חלקי הראש (השלוחה) כבר נשלחו בחיוג עצמו על ידי המערכת.
+     * ממתין שהשיחה תיענה ושהראש יסתיים, ואז מבקש אישור ושולח את השאר (דורש רוט).
+     */
+    public static void startAdsAfterDial(Context ctx, String[] parts, long[] delaysMs, int confirmAfter) {
+        Intent i = new Intent(ctx, InCallSendService.class);
+        i.putExtra(EXTRA_PARTS, parts);
+        i.putExtra(EXTRA_DELAYS, delaysMs);
+        i.putExtra(EXTRA_WAIT, true);
+        i.putExtra(EXTRA_CONFIRM, confirmAfter);
+        i.putExtra(EXTRA_SKIP, confirmAfter);
+        ctx.startService(i);
+    }
+
     /** כבר בשיחה עם הקו: שולח חלקים עם השהיות (ללא המתנה לחיבור/מענה). */
     public static void startParts(Context ctx, String[] parts, long[] delaysMs) {
         Intent i = new Intent(ctx, InCallSendService.class);
@@ -87,14 +103,21 @@ public class InCallSendService extends Service {
         final long[] delays = dl;
         final boolean wait = intent.getBooleanExtra(EXTRA_WAIT, false);
         final int confirmAfter = Math.max(0, intent.getIntExtra(EXTRA_CONFIRM, 0));
+        final int skip = Math.max(0, Math.min(parts.length, intent.getIntExtra(EXTRA_SKIP, 0)));
         final Context app = getApplicationContext();
         new Thread(new Runnable() {
             @Override public void run() {
                 PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
                 PowerManager.WakeLock wl = null;
+                PowerManager.WakeLock screen = null;
                 if (pm != null) {
+                    long hold = confirmAfter > 0 ? 180000 + CONFIRM_WAIT_MS : 180000;
                     wl = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "KeypadSender::InCall");
-                    wl.acquire(confirmAfter > 0 ? 180000 + CONFIRM_WAIT_MS : 180000);
+                    wl.acquire(hold);
+                    if (Prefs.useRoot(app)) {
+                        // הזרקת מקשים לא מגיעה למסך כבוי: מדליקים אותו ומחזיקים אותו דלוק
+                        screen = wakeScreen(pm, hold);
+                    }
                 }
                 boolean ok = false;
                 try {
@@ -103,7 +126,7 @@ public class InCallSendService extends Service {
                         return;
                     }
                     if (Prefs.useRoot(app)) {
-                        ok = sendRoot(app, parts, delays, wait, confirmAfter);
+                        ok = sendRoot(app, parts, delays, wait, confirmAfter, skip);
                     } else {
                         StringBuilder all = new StringBuilder();
                         for (String part : parts) all.append(part);
@@ -112,6 +135,7 @@ public class InCallSendService extends Service {
                 } catch (Exception ignored) {
                 } finally {
                     if (wl != null && wl.isHeld()) wl.release();
+                    if (screen != null && screen.isHeld()) screen.release();
                     stopSelf(startId);
                 }
                 if (ok) toast(app.getString(R.string.toast_sent));
@@ -122,6 +146,19 @@ public class InCallSendService extends Service {
             }
         }, "incall-send").start();
         return START_NOT_STICKY;
+    }
+
+    /** מדליק את המסך (גם אם כבוי) ומחזיק אותו דלוק. API ישן אבל היחיד שעובד בלי אקטיביטי. */
+    @SuppressWarnings("deprecation")
+    private static PowerManager.WakeLock wakeScreen(PowerManager pm, long holdMs) {
+        try {
+            PowerManager.WakeLock w = pm.newWakeLock(PowerManager.SCREEN_BRIGHT_WAKE_LOCK
+                    | PowerManager.ACQUIRE_CAUSES_WAKEUP, "KeypadSender::Screen");
+            w.acquire(holdMs);
+            return w;
+        } catch (Throwable e) {
+            return null;
+        }
     }
 
     private void toast(final String text) {
@@ -180,13 +217,19 @@ public class InCallSendService extends Service {
     // ---- המתנה למענה (רוט, best-effort) ----
 
     /** 0 = לא ידוע, 1 = מחייג/מצלצל, 2 = השיחה פעילה (נענתה). */
-    private static int callPhase(RootShell sh) throws IOException {
-        String out = sh.run("dumpsys phone | grep -i foregroundcall");
+    private static int phaseOf(String out) {
         if (out == null) return 0;
         String u = out.toUpperCase();
         if (u.contains("ACTIVE")) return 2;
-        if (u.contains("DIALING") || u.contains("ALERTING")) return 1;
+        if (u.contains("DIALING") || u.contains("ALERTING") || u.contains("CONNECTING")) return 1;
         return 0;
+    }
+
+    private static int callPhase(RootShell sh) throws IOException {
+        int ph = phaseOf(sh.run("dumpsys phone | grep -i foregroundcall"));
+        if (ph != 0) return ph;
+        // מכשירים/גרסאות שבהם dumpsys phone לא מדווח: מצב השיחה לפי Telecom
+        return phaseOf(sh.run("dumpsys telecom | grep -i -E 'call.*state'"));
     }
 
     /**
@@ -202,7 +245,7 @@ public class InCallSendService extends Service {
             int ph = callPhase(sh);
             if (ph == 2) return true;
             if (ph == 1) seenPending = true;
-            else if (!seenPending && ++unknown >= 3) return true; // אין דיווח מצב במכשיר הזה
+            else if (!seenPending && ++unknown >= 8) return true; // אין דיווח מצב במכשיר הזה
             if (!sleepInCall(ctx, 600)) { aborted = true; return false; }
         }
         return false;
@@ -212,15 +255,18 @@ public class InCallSendService extends Service {
      * קו עם פרסומות: פותח את מסך האישור (דרך רוט, כדי שיעלה גם מהרקע באנדרואיד חדש) וממתין.
      * true = אושר. false = בוטל / השיחה נותקה / נגמר הזמן.
      */
-    private boolean awaitConfirm(Context ctx, RootShell sh) throws Exception {
+    private boolean awaitConfirm(Context ctx, RootShell sh, InjectorClient inj) throws Exception {
         AdConfirmActivity.State.begin();
+        AdConfirmActivity.State.clearKeyRequests();
         try {
-            if (sh.run("am start -n " + ctx.getPackageName() + "/.AdConfirmActivity") == null) return false;
+            if (sh.run(CONFIRM_CMD(ctx)) == null) return false;
             long end = System.currentTimeMillis() + CONFIRM_WAIT_MS;
             while (AdConfirmActivity.State.get() == AdConfirmActivity.State.PENDING) {
                 if (!inCall(ctx)) { aborted = true; return false; }
                 if (System.currentTimeMillis() > end) { cancelled = true; return false; }
-                Thread.sleep(200);
+                // כפתור "שליחת הספרה 1": שולח רק אותה, והמסך נשאר ממתין
+                if (AdConfirmActivity.State.takeKeyRequest()) sendAdKey(ctx, sh, inj);
+                else Thread.sleep(200);
             }
             if (AdConfirmActivity.State.get() == AdConfirmActivity.State.OK) {
                 Thread.sleep(SWITCH_DELAY_MS); // המסך נסגר; ensureCallUi שאחריו מחזיר את מסך השיחה אם צריך
@@ -234,8 +280,31 @@ public class InCallSendService extends Service {
         }
     }
 
+    private static String CONFIRM_CMD(Context ctx) {
+        return "am start -n " + ctx.getPackageName() + "/.AdConfirmActivity";
+    }
+
+    /**
+     * שולח את הספרה 1 לשיחה בלי לסגור את מסך האישור: מעלה את מסך השיחה, מזריק 1,
+     * ומחזיר את מסך האישור לחזית (המסך הקיים, לא חדש).
+     */
+    private void sendAdKey(Context ctx, RootShell sh, InjectorClient inj) throws Exception {
+        boolean sent = false;
+        try {
+            if (inCall(ctx) && ensureCallUi(ctx, sh)) {
+                int gap = Math.max(0, Prefs.getGapMs(ctx));
+                if (inj != null) sent = inj.send(gap, 0, new int[]{KeyEvent.KEYCODE_1});
+                else sent = sh.run("input keyevent " + KeyEvent.KEYCODE_1) != null;
+            }
+        } finally {
+            notFrontInfo = null; // כשל חד-פעמי כאן לא אמור להשפיע על הודעת הסיום
+            if (inCall(ctx)) sh.run(CONFIRM_CMD(ctx));
+        }
+        if (!sent) toast(getString(R.string.toast_ad_key_failed));
+    }
+
     private boolean sendRoot(Context ctx, String[] parts, long[] delays, boolean wait,
-                             int confirmAfter) throws Exception {
+                             int confirmAfter, int skip) throws Exception {
         RootShell sh = RootShell.open();
         if (sh == null) return false;
         InjectorClient inj = null;
@@ -244,10 +313,17 @@ public class InCallSendService extends Service {
             if (!ensureCallUi(ctx, sh)) return false;
             if (wait) {
                 if (!waitAnswered(ctx, sh)) return false;
-                // מיד אחרי המענה נתיב האודיו/ה-DTMF עוד לא מוכן, והמקש הראשון (השלוחה) אובד.
-                // אם אין השהיה מוגדרת לפני החלק הראשון - ממתינים רגע קצר.
-                long settle = ANSWER_SETTLE_MS - (delays.length > 0 ? delays[0] : 0);
-                if (settle > 0 && !sleepInCall(ctx, settle)) { aborted = true; return false; }
+                if (skip > 0) {
+                    // הראש נשלח בחיוג הצלילי: המערכת שולחת אותו אחרי המענה, כולל ההמתנות שלו
+                    long head = 0;
+                    for (int k = 0; k < skip; k++) head += delays[k];
+                    if (!sleepInCall(ctx, head + HEAD_EXTRA_MS)) { aborted = true; return false; }
+                } else {
+                    // מיד אחרי המענה נתיב האודיו/ה-DTMF עוד לא מוכן, והמקש הראשון (השלוחה) אובד.
+                    // אם אין השהיה מוגדרת לפני החלק הראשון - ממתינים רגע קצר.
+                    long settle = ANSWER_SETTLE_MS - (delays.length > 0 ? delays[0] : 0);
+                    if (settle > 0 && !sleepInCall(ctx, settle)) { aborted = true; return false; }
+                }
             }
             int gap = Math.max(0, Prefs.getGapMs(ctx));
             int same = Prefs.getSameKeyGapMs(ctx);
@@ -256,8 +332,8 @@ public class InCallSendService extends Service {
             inj = InjectorClient.open(ctx);
             // בלי תהליך קבוע: Android 7+ מקבל כמה קודים בפקודה אחת; לפני כן משרשרים ב-';'
             boolean multiArg = android.os.Build.VERSION.SDK_INT >= 24;
-            for (int k = 0; k < parts.length; k++) {
-                if (confirmAfter > 0 && k == confirmAfter && !awaitConfirm(ctx, sh)) return false;
+            for (int k = skip; k < parts.length; k++) {
+                if (confirmAfter > 0 && k == confirmAfter && !awaitConfirm(ctx, sh, inj)) return false;
                 if (delays[k] > 0 && !sleepInCall(ctx, delays[k])) { aborted = true; return false; }
                 java.util.List<Integer> list = new java.util.ArrayList<Integer>();
                 for (int i = 0; i < parts[k].length(); i++) {

@@ -194,6 +194,9 @@ public class MainActivity extends Activity {
     /** בונה את כפתורי הבחירה לפי ההגדרות (כמות, כותרות). עד 4 - בשורה; יותר - בעמודה. */
     private void buildExtButtons() {
         extGroup.setOnCheckedChangeListener(null);
+        // clearCheck לפני ההסרה: אחרת RadioGroup זוכר את ה-id הישן (rb_ext1 קבוע), וכשהכפתור
+        // החדש עם אותו id נוסף ומסומן - הוא מבטל את הסימון שלו בעצמו ("שום מקש לא מסומן")
+        extGroup.clearCheck();
         extGroup.removeAllViews();
         int count = Prefs.getExtCount(this);
         boolean horizontal = count <= 4;
@@ -229,8 +232,9 @@ public class MainActivity extends Activity {
             if (horizontal || i == 1) rb.setNextFocusUpId(R.id.btn_goto_call);
             if (horizontal || i == count) rb.setNextFocusDownId(R.id.input);
             extGroup.addView(rb);
-            if (i == sel) rb.setChecked(true);
         }
+        // הסימון נעשה אחרי שכל הכפתורים נוספו, לפי הבחירה השמורה (תמיד אחד מסומן)
+        extGroup.check(ids[Math.max(1, Math.min(count, sel)) - 1]);
         input.setNextFocusUpId(R.id.rb_ext1);
         updatePreview(input.getText().toString());
         extGroup.setOnCheckedChangeListener(new RadioGroup.OnCheckedChangeListener() {
@@ -408,20 +412,38 @@ public class MainActivity extends Activity {
         switch (CallTracker.status(this)) {
             case IDLE: {
                 boolean root = Prefs.useRoot(this);
-                if (!root && Prefs.isAdsLine(this)) {
+                boolean ads = Prefs.isAdsLine(this);
+                if (!root && ads) {
                     Toast.makeText(this, R.string.toast_ads_need_root, Toast.LENGTH_LONG).show();
                 }
-                // עם רוט: מחייגים את המספר בלבד (מחרוזת עם פסיקים נדחית בחלק מהמכשירים
-                // כ"מספר לא תקין") ואחר כך שולחים את הרצף וההקשות כשהשיחה מתחברת.
-                String dial = root
-                        ? number.replaceAll("[\\s-]", "")
-                        : Dialer.buildDialString(number, seq, body);
+                SeqUtil.Script adsScript = root && ads ? SeqUtil.toAdsScript(seq, body) : null;
+                if (!root || Prefs.useDtmfDial(this)) {
+                    // חיוג צלילי אמיתי: המערכת שולחת את הצלילים לקו אחרי שהשיחה נענתה
+                    // (בלי הקלדה על המסך, גם כשהמסך כבוי). בקו עם פרסומות נחייג רק עד השלוחה.
+                    int same = Prefs.getSameKeyGapMs(this);
+                    String dial = adsScript != null
+                            ? Dialer.buildDtmfString(number, SeqUtil.adsHead(seq), "", 0)
+                            : Dialer.buildDtmfString(number, seq, body, same);
+                    CallTracker.onAppDial(this, number);
+                    if (!Dialer.dial(this, dial)) {
+                        Toast.makeText(this, R.string.toast_airplane, Toast.LENGTH_LONG).show();
+                        break;
+                    }
+                    Toast.makeText(this, R.string.toast_dtmf_dialing, Toast.LENGTH_SHORT).show();
+                    Dialer.warnIfNotCalling(this);
+                    if (adsScript != null) {
+                        // הראש (השלוחה) נשלח בחיוג; השירות ממתין למענה, ואז מבקש אישור לשאר
+                        InCallSendService.startAdsAfterDial(this, adsScript.parts, adsScript.delays,
+                                adsScript.confirmAfter);
+                    }
+                    break;
+                }
+                // רוט בלי חיוג צלילי: מחייגים את המספר בלבד ואחר כך מזריקים את ההקשות דרך מסך השיחה
                 CallTracker.onAppDial(this, number);
-                if (!Dialer.dial(this, dial)) {
+                if (!Dialer.dial(this, number.replaceAll("[\\s-]", ""))) {
                     Toast.makeText(this, R.string.toast_airplane, Toast.LENGTH_LONG).show();
-                } else if (root) {
-                    SeqUtil.Script sc = null;
-                    if (Prefs.isAdsLine(this)) sc = SeqUtil.toAdsScript(seq, body);
+                } else {
+                    SeqUtil.Script sc = adsScript;
                     if (sc == null) sc = SeqUtil.toScript(seq, body);
                     InCallSendService.startScripted(this, sc.parts, sc.delays, sc.confirmAfter);
                 }

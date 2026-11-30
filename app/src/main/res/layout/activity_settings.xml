@@ -90,6 +90,20 @@
                 android:textColor="?attr/colorTextPrimary"
                 android:textSize="13sp"
                 android:nextFocusUp="@id/btn_ext_settings"
+                android:nextFocusDown="@+id/cb_dtmf" />
+
+            <CheckBox
+                android:id="@+id/cb_dtmf"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:background="?attr/bgCard"
+                android:minHeight="44dp"
+                android:padding="8dp"
+                android:text="@string/cb_dtmf"
+                android:textColor="?attr/colorTextPrimary"
+                android:textSize="13sp"
+                android:nextFocusUp="@id/cb_root"
                 android:nextFocusDown="@+id/edit_gap" />
 
             <TextView
@@ -115,7 +129,7 @@
                 android:singleLine="true"
                 android:textColor="?attr/colorTextPrimary"
                 android:textSize="18sp"
-                android:nextFocusUp="@id/cb_root"
+                android:nextFocusUp="@id/cb_dtmf"
                 android:nextFocusDown="@+id/edit_same_gap" />
 
             <TextView

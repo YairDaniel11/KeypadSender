@@ -33,10 +33,15 @@
     <string name="label_p2">המתנה בין השלוחה לתת-שלוחה 2 (פסיקים)</string>
     <string name="label_p3">המתנה לפני תחילת ההקלדה (פסיקים)</string>
     <string name="cb_root">יש רוט: שליחה בתוך שיחה קיימת באמצעות הקשות מערכת (אחרת: צלילים דרך הרמקול, ניסיוני)</string>
+    <string name="cb_dtmf">חיוג צלילי אמיתי (מומלץ): הרצף והטקסט נשלחים כמחרוזת חיוג, והמערכת שולחת את הצלילים ישירות לקו אחרי שהשיחה נענתה – בלי הקלדה על המסך, וגם כשהמסך כבוי. אם החיוג נדחה כ"מספר לא תקין", בטל סימון זה (ההקשות יוזרקו דרך מסך השיחה).</string>
+    <string name="toast_dtmf_not_calling">החיוג לא יצא. אם המכשיר דחה את המספר, בהגדרות בטל את "חיוג צלילי אמיתי".</string>
+    <string name="toast_dtmf_dialing">מחייג. הצלילים יישלחו אחרי שהשיחה תיענה</string>
+    <string name="ad_confirm_one">שליחת הספרה 1 (לקצר פרסומות)</string>
+    <string name="toast_ad_key_failed">הספרה 1 לא נשלחה</string>
     <string name="cb_ads">קו עם פרסומות (דורש רוט): תחויג השלוחה בלבד, ושאר ההקשות יישלחו רק אחרי אישור</string>
     <string name="toast_ads_need_root">מצב קו עם פרסומות דורש רוט - נשלח כרגיל</string>
     <string name="ad_confirm_title">לשלוח את ההקשות?</string>
-    <string name="ad_confirm_msg">הפרסומת הסתיימה? לחץ שלח והמסך יחזור לשיחה.</string>
+    <string name="ad_confirm_msg">הפרסומת הסתיימה? לחץ שלח והמסך יחזור לשיחה. אפשר לקצר פרסומת בשליחת הספרה 1, והמסך הזה יישאר.</string>
     <string name="ad_confirm_ok">שלח</string>
     <string name="ad_confirm_cancel">ביטול (השיחה נשארת)</string>
     <string name="toast_ad_cancelled">השליחה בוטלה, השיחה נשארה פתוחה</string>

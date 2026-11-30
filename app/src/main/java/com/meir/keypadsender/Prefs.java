@@ -160,6 +160,10 @@ public final class Prefs {
     public static boolean isAdsLine(Context c) { return raw(c).getBoolean("ads_line", false); }
     public static void setAdsLine(Context c, boolean on) { raw(c).edit().putBoolean("ads_line", on).apply(); }
 
+    /** חיוג צלילי אמיתי (ברירת מחדל: כן): הרצף נשלח כמחרוזת חיוג והמערכת שולחת DTMF אחרי המענה. */
+    public static boolean useDtmfDial(Context c) { return raw(c).getBoolean("dtmf_dial", true); }
+    public static void setDtmfDial(Context c, boolean on) { raw(c).edit().putBoolean("dtmf_dial", on).apply(); }
+
     public static void setExt(Context c, int ext) { raw(c).edit().putInt(K_EXT, ext).apply(); }
 
     public static void saveSettings(Context c, String number,
